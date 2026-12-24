@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+- Report the TV as OFF when it is switched off while a streaming app is playing. The power state now takes precedence over the media state, which is also cleared when the app stops or the connection is lost. Previously the Remote kept the TV as "playing" and skipped the power-on command of the next activity.
+- Always publish the OFF state to the Remote after a power-off command, even when the TV goes to standby without any intermediate state update.
+
 ## v1.17.9 - 2026-11-28
 
 ### Changed

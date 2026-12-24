@@ -58,6 +58,7 @@ from const import (
     LG_FEATURES,
     LG_PLAYSTATE,
     LG_PLAYSTATES,
+    LG_POWER_OFF_STATES,
     LG_SOUND_OUTPUTS,
     LIVE_TV_APP_ID,
     WEBOSTV_EXCEPTIONS,
@@ -357,6 +358,9 @@ class LGDevice:
         self._media_title = ""
         self._media_image_url = ""
         self._attr_state = States.OFF
+        # Last state sent to the Remote: _attr_state can be set to OFF locally
+        # (power off command, connection loss) without being published.
+        self._published_state: States | None = None
         self._connect_task: Task[None] | None = None
         # Client whose main SSAP socket may already be ready while pointer stalls.
         self._connecting_tv: WebOsClient | None = None
@@ -663,12 +667,11 @@ class LGDevice:
 
         async def _on_state_changed(state: WebOsTvState):
             """State changed callback."""
-            if state.media_state:
-                self._media_state = state.media_state
-                if self.media_state:
-                    self._paused = (
-                        self.media_state.get(LG_PLAYSTATE, "playing") == "paused"
-                    )
+            # Also mirror an empty media state (app closed, connection lost),
+            # otherwise the last playing app would be remembered forever.
+            self._media_state = state.media_state
+            if self.media_state:
+                self._paused = self.media_state.get(LG_PLAYSTATE, "playing") == "paused"
             await self._update_states(self._tv)
             if not state.power_state:
                 self._attr_state = States.OFF
@@ -1039,12 +1042,12 @@ class LGDevice:
             updated_data.pop(LGSelects.SELECT_ASPECT_RATIO, None)
 
         # Bug on LG library where power_state not updated, force it
+        power_state: str | None = None
         try:
-            power_state = await self._tv.get_power_state()
-            is_on = power_state.get("state", "") == "Active"
+            power_state = (await self._tv.get_power_state()).get("state")
         # pylint: disable = W0718
         except Exception:
-            is_on = False
+            pass
         # pylint: disable = W0718
         if data and data.tv_state.sound_output:
             if self._sound_output != data.tv_state.sound_output:
@@ -1073,13 +1076,16 @@ class LGDevice:
                     ex,
                 )
 
-        state = States.ON if is_on else States.OFF
-        if self.media_state:
+        state = States.ON if power_state == "Active" else States.OFF
+        # The TV may still report a playing app while powering off or in network
+        # standby: the media state only refines the state of a powered-on TV.
+        if self.media_state and power_state not in LG_POWER_OFF_STATES:
             state = LG_PLAYSTATES.get(
                 self.media_state.get(LG_PLAYSTATE, "playing"), States.ON
             )
-        if state != self.state:
+        if state != self.state or state != self._published_state:
             self._attr_state = state
+            self._published_state = state
             updated_data[MediaAttr.STATE] = self.state
 
         muted = cast(bool, self._tv.tv_state.muted)

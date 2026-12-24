@@ -119,6 +119,9 @@ LG_SOUND_OUTPUTS: dict[str, str] = {
     "soundbar": "Soundbar optical",
 }
 
+# Power states reported while the TV is off, powering off or in network standby
+LG_POWER_OFF_STATES = (None, "Power Off", "Suspend", "Active Standby")
+
 LG_PLAYSTATE = "playState"
 LG_PLAYSTATES: dict[str, States] = {
     "paused": States.PAUSED,
