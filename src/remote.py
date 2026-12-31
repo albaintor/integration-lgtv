@@ -21,6 +21,7 @@ from config import LGConfigDevice, LGEntity, create_entity_id
 from const import (
     LG_REMOTE_BUTTONS_MAPPING,
     LG_REMOTE_UI_PAGES,
+    LG_SCROLL_STEP,
     LG_SIMPLE_COMMANDS_CUSTOM,
 )
 from lg import LGDevice
@@ -203,6 +204,12 @@ class LGRemote(Remote, LGEntity):
             return await self._device.turn_screen_on(webos_ver="4")
         if command == "TURN_SCREEN_OFF4":
             return await self._device.turn_screen_off(webos_ver="4")
+        if command == "CLICK":
+            return await self._device.click()
+        if command == "SCROLL_UP":
+            return await self._device.scroll(LG_SCROLL_STEP)
+        if command == "SCROLL_DOWN":
+            return await self._device.scroll(-LG_SCROLL_STEP)
         if command.startswith("LAUNCH_"):
             # Handle dynamic app launch commands
             app_name = command[7:]  # Remove "LAUNCH_" prefix

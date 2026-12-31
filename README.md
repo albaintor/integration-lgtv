@@ -115,6 +115,7 @@ Simple commands are additional commands that are available on both `Media Player
 | AMAZON           | Amazon                             |
 | ASPECT_RATIO     | Quick Settings Menu - Aspect Ratio |
 | CC               | Closed Captions                    |
+| CLICK            | Click where the TV pointer is      |
 | DASH             | Live TV                            |
 | EXIT             | Exit                               |
 | GUIDE            | Guide                              |
@@ -131,6 +132,8 @@ Simple commands are additional commands that are available on both `Media Player
 | RECENT           | Home Dashboard - Recent Apps       |
 | SAP              | Multi Audio Setting                |
 | SCREEN_REMOTE    | Screen Remote                      |
+| SCROLL_DOWN      | Scroll down one step               |
+| SCROLL_UP        | Scroll up one step                 |
 | TELETEXT         | Teletext                           |
 | TEXTOPTION       | Text option                        |
 | INPUT_SOURCE     | Next input source                  |
@@ -138,6 +141,9 @@ Simple commands are additional commands that are available on both `Media Player
 | TURN_SCREEN_OFF  | Turn screen Off                    |
 | TURN_SCREEN_ON4  | Turn screen On WebOS <=4           |
 | TURN_SCREEN_OFF4 | Turn screen Off WebOS <=4          |
+
+`CLICK`, `SCROLL_UP` and `SCROLL_DOWN` act where the pointer of the TV (the arrow of the Magic Remote) currently is :
+this integration does not move it. To move the pointer from the screen of the remote, see [LG TV Trackpad](#lg-tv-trackpad).
 
 ### Remote entity commands
 
@@ -262,6 +268,12 @@ The following commands depend on your TV model
 - luna picture {'pictureMode' : 'hdrCinema'}
 - luna picture {'pictureMode' : 'dolbyHdrCinema'}
 
+
+### LG TV Trackpad
+
+[LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub is a separate integration which turns the touchscreen
+of the Remote 3 into a trackpad for the pointer of the TV : move, click, scroll and type text. It requires a firmware with web views (2.14 or newer).
+<br>It can be installed next to this integration : the TV will ask to allow the connection once for each of them.
 
 ### Troubleshooting
 

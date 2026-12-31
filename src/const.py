@@ -135,7 +135,13 @@ LG_SIMPLE_COMMANDS_CUSTOM = [
     "TURN_SCREEN_OFF",  # Turn screen Off
     "TURN_SCREEN_ON4",  # Turn screen On WebOS4
     "TURN_SCREEN_OFF4",  # Turn screen Off WebOS4
+    "CLICK",  # Click where the TV pointer is
+    "SCROLL_UP",  # Scroll up one step
+    "SCROLL_DOWN",  # Scroll down one step
 ]
+
+# Distance of one SCROLL_UP / SCROLL_DOWN step, a positive value scrolls up
+LG_SCROLL_STEP = 120
 
 # Simple commands for both media and remote entities
 LG_SIMPLE_COMMANDS = [

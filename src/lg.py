@@ -2340,6 +2340,18 @@ class LGDevice:
         await self._tv.button(button)
         return ucapi.StatusCodes.OK
 
+    @retry()
+    async def click(self) -> ucapi.StatusCodes:
+        """Click where the TV pointer currently is."""
+        await self._tv.click()
+        return ucapi.StatusCodes.OK
+
+    @retry()
+    async def scroll(self, distance: int) -> ucapi.StatusCodes:
+        """Scroll vertically, up with a positive distance and down with a negative one."""
+        await self._tv.scroll(0, distance)
+        return ucapi.StatusCodes.OK
+
     @retry(timeout=0.5, no_error=True)
     async def turn_screen_off(self, webos_ver="") -> ucapi.StatusCodes:
         """Turn TV Screen off."""

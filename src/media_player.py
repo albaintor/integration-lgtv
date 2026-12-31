@@ -20,7 +20,12 @@ from ucapi.media_player import (
 
 import lg
 from config import LGConfigDevice, LGEntity, create_entity_id
-from const import LG_SIMPLE_COMMANDS, LG_SIMPLE_COMMANDS_CUSTOM, filter_attributes
+from const import (
+    LG_SCROLL_STEP,
+    LG_SIMPLE_COMMANDS,
+    LG_SIMPLE_COMMANDS_CUSTOM,
+    filter_attributes,
+)
 
 # pylint: disable = R0801
 
@@ -198,6 +203,12 @@ class LGTVMediaPlayer(MediaPlayer, LGEntity):
                         return await self._device.turn_screen_on(webos_ver="4")
                     case "TURN_SCREEN_OFF4":
                         return await self._device.turn_screen_off(webos_ver="4")
+                    case "CLICK":
+                        return await self._device.click()
+                    case "SCROLL_UP":
+                        return await self._device.scroll(LG_SCROLL_STEP)
+                    case "SCROLL_DOWN":
+                        return await self._device.scroll(-LG_SCROLL_STEP)
                     case command if command in LG_SIMPLE_COMMANDS_CUSTOM:
                         return StatusCodes.NOT_IMPLEMENTED
                     case command:

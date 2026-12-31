@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v1.18.0 - 2026-12-31
+
+### Added
+- `CLICK`, `SCROLL_UP` and `SCROLL_DOWN` simple commands on the media player and remote entities. They act where the TV pointer currently is. The scroll step comes from [LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub, now linked in the README.
+
+### Changed
+- Upgrade to ucapi 0.8.0, which adds the web view entity (Remote firmware 2.14.0 or newer). This integration does not provide a web view yet.
+
 ## v1.17.11 - 2026-12-31
 
 ### Fixed

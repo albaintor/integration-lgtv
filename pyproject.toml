@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "integration-lgtv"
-version = "1.17.11"
+version = "1.18.0"
 authors = [{ name = "Albaintor", email = "albaintor@github.com" }]
 license = { text = "MPL-2.0" }
 description = "Remote Two/3 integration for LG WebOS"
@@ -23,7 +23,7 @@ requires-python = ">=3.12"
 dependencies = [
     "pyee~=13.0.1",
     "aiowebostv==2.0.0",
-    "ucapi~=0.7.0",
+    "ucapi~=0.8.0",
     "httpx~=0.28.1",
     "defusedxml~=0.7.1",
     "aiohttp~=3.14.3",
