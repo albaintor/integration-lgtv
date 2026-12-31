@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## v1.19.0 - 2026-12-31
 
 ### Added
-- `Trackpad` web view entity for each TV: move the pointer, click, scroll, swipe for the arrows, launch apps, select inputs and type text from the touchscreen of the Remote. Requires Remote firmware 2.14.0 or newer. The page comes from [LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub (MIT license) and uses the existing connection to the TV, without additional pairing.
+- `Trackpad` web view entity for each TV: move the pointer, click, scroll, swipe for the arrows, launch apps, select inputs and type text from the touchscreen of the Remote. Requires Remote firmware 2.14.0 or newer. The page comes from [LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub (MIT license) and uses the pairing of the integration.
+- The trackpad opens its own pointer connections while it is shown, as an attempt to work around webOS holding the pointer in a small area of the screen (seen on a G2 with webOS 11.2): the TV seems to give the whole screen to the newest pointer connection only. Tapping `Pointer` again opens a new one. Based on the findings of @michalowskil in [lovelace-touchpad-card](https://github.com/michalowskil/lovelace-touchpad-card/issues/7).
 
 ## v1.18.0 - 2026-12-31
 

@@ -101,6 +101,8 @@ class TrackpadServerTest(unittest.IsolatedAsyncioTestCase):
         self.folder = folder.name
         self.client: Any = SimpleNamespace(
             host="tv",
+            client_key="key",
+            signed_manifest=False,
             command_count=0,
             callback_queues={},
             command=AsyncMock(),
@@ -118,10 +120,35 @@ class TrackpadServerTest(unittest.IsolatedAsyncioTestCase):
             inputs={"HDMI_1": "Player"},
             button=AsyncMock(),
             select_source=AsyncMock(),
+            store_client_key=Mock(),
         )
+        # By default there is no other pointer connection than the main one
+        self.pointers: list[Any] = []
+        self.pointer_error: Exception | None = WebOsTvCommandError("no connection")
+        patcher = patch.object(trackpad, "PointerClient", self._create_pointer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.server = await self._start_server()
         self.session = ClientSession()
         self.addAsyncCleanup(self.session.close)
+
+    def _create_pointer(self, host: str, client_key: str) -> Any:
+        """Create an additional pointer connection."""
+        self.assertEqual((host, client_key), ("tv", "key"))
+        pointer: Any = SimpleNamespace(
+            client_key="key",
+            input_connection=True,
+            connect=AsyncMock(side_effect=self.pointer_error),
+            move=AsyncMock(),
+            click=AsyncMock(),
+        )
+
+        async def disconnect() -> None:
+            pointer.input_connection = None
+
+        pointer.disconnect = AsyncMock(side_effect=disconnect)
+        self.pointers.append(pointer)
+        return pointer
 
     async def _start_server(self) -> trackpad.TrackpadServer:
         """Start a server with the settings in the test folder."""
@@ -217,6 +244,54 @@ class TrackpadServerTest(unittest.IsolatedAsyncioTestCase):
         await self._settle(page)
         self.client.move.assert_not_awaited()
         self.client.click.assert_not_awaited()
+
+    async def test_own_pointer_connections(self) -> None:
+        """The newest connection is used, and a spare one stays open."""
+        self.pointer_error = None
+        page = await self._open()
+        await self._settle(page)
+        self.assertEqual(len(self.pointers), 2)
+        self.assertFalse(self.pointers[0].signed_manifest)
+        await page.send_json({"t": "m", "dx": 3, "dy": 0})
+        await self._settle(page)
+        self.pointers[1].move.assert_awaited_once_with(3, 0)
+
+        await page.send_json({"t": "renew"})
+        await self._settle(page)
+        await page.send_json({"t": "m", "dx": 4, "dy": 0})
+        await self._settle(page)
+        self.pointers[2].move.assert_awaited_once_with(4, 0)
+        self.assertEqual(
+            [pointer.input_connection for pointer in self.pointers], [None, True, True]
+        )
+        self.client.move.assert_not_awaited()
+
+        await page.close()
+        await asyncio.sleep(0.1)
+        self.assertEqual([p.input_connection for p in self.pointers], [None] * 3)
+
+    async def test_pointer_connection_fails(self) -> None:
+        """Then the connection that is there is used, and nothing is left open."""
+        page = await self._open()
+        await self._settle(page)
+        await page.send_json({"t": "m", "dx": 3, "dy": 0})
+        await self._settle(page)
+        self.client.move.assert_awaited_once_with(3, 0)
+        self.assertEqual(len(self.pointers), 1)
+        self.pointers[0].disconnect.assert_awaited_once_with()
+
+    async def test_pointer_follows_the_main_connection(self) -> None:
+        """When the TV or the Remote goes to standby, no connection stays open."""
+        self.pointer_error = None
+        with patch.object(trackpad, "MONITOR_INTERVAL", 0.02):
+            page = await self._open()
+            await self._settle(page)
+            self.device.pointer_client = None
+            await asyncio.sleep(0.1)
+            self.assertEqual([p.input_connection for p in self.pointers], [None] * 2)
+            self.device.pointer_client = self.client
+            await asyncio.sleep(0.1)
+            self.assertEqual(len(self.pointers), 4)
 
     async def test_reconnects_without_turning_on(self) -> None:
         """Using the page connects to the TV again, at most once in a while."""

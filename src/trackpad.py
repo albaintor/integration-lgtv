@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from aiohttp import WSMsgType, web
-from aiowebostv import WebOsClient, WebOsTvError
+from aiohttp import ClientError, WSMsgType, web
+from aiowebostv import WebOsClient, WebOsTvCommandError, WebOsTvError
 from aiowebostv import endpoints as ep
 from ucapi import EntityTypes, Webview
 from ucapi.webview import Attributes, States, WebviewEntityOptions
@@ -61,6 +61,10 @@ TEXT_FIELD_RETRIES = 3
 # Movements are sent in steps of at most this distance, the pointer stops short with longer ones
 POINTER_STEP = 127
 POINTER_MAX = 3000
+
+# Pointer connections of a page, the one in use and a spare one
+POINTER_CONNECTIONS = 2
+POINTER_CONNECT_TIMEOUT = 10
 
 TEXT_FIELD_URI = "com.webos.service.ime/registerRemoteKeyboard"
 _TV_ERRORS = (WebOsTvError, OSError, TimeoutError)
@@ -188,6 +192,76 @@ def _whole(value: Any) -> int:
     if not math.isfinite(value):
         return 0
     return max(-POINTER_MAX, min(POINTER_MAX, round(value)))
+
+
+class PointerClient(connection_recovery.GracefulWebOsClient):
+    """Additional connection to a TV, only for its pointer."""
+
+    async def _get_states_and_subscribe_state_updates(self) -> None:
+        """Do without the state of the TV, the main connection follows it."""
+
+    async def input_command(self, message: str) -> None:
+        """Send without logging: a moving finger would fill the log of the Remote."""
+        if self.input_connection is None:
+            raise WebOsTvCommandError("Pointer not connected")
+        try:
+            await self.input_connection.send_str(message)
+        except (ClientError, ConnectionError) as ex:
+            raise WebOsTvCommandError(f"Pointer connection lost: {ex}") from ex
+
+
+class PointerConnections:
+    """
+    The pointer connections of an open page.
+
+    Some versions of webOS seem to let only the newest pointer connection reach the whole screen,
+    the pointer of an older one is held in a small area. The main connection is soon an older one:
+    the LG app, Home Assistant or another Remote may connect after it. So the page opens its own.
+
+    It also takes at least three open connections, as found in
+    https://github.com/michalowskil/lovelace-touchpad-card/issues/7: the main one, a spare one and
+    the one in use. A new one is opened before the oldest is closed.
+    """
+
+    def __init__(self, main: WebOsClient) -> None:
+        """Start with the main connection of the TV."""
+        self.main = main
+        self._clients: deque[PointerClient] = deque()
+
+    @property
+    def client(self) -> WebOsClient:
+        """Return the newest connection, the main one if there is no other."""
+        for client in reversed(self._clients):
+            if client.input_connection is not None:
+                return client
+        return self.main
+
+    async def open(self) -> WebOsClient:
+        """Open a new connection and use it from now on."""
+        client = PointerClient(self.main.host, self.main.client_key)
+        client.signed_manifest = self.main.signed_manifest
+        try:
+            async with asyncio.timeout(POINTER_CONNECT_TIMEOUT):
+                await client.connect()
+        except BaseException:
+            await self._disconnect(client)
+            raise
+        self._clients.append(client)
+        while len(self._clients) > POINTER_CONNECTIONS:
+            await self._disconnect(self._clients.popleft())
+        return client
+
+    async def close(self) -> None:
+        """Close all but the main connection."""
+        clients = list(self._clients)
+        self._clients.clear()
+        await asyncio.gather(*(self._disconnect(client) for client in clients))
+
+    @staticmethod
+    async def _disconnect(client: PointerClient) -> None:
+        """Close a connection, that it is broken doesn't matter any more."""
+        with suppress(*_TV_ERRORS):
+            await client.disconnect()
 
 
 class LGTrackpad(LGEntity, Webview):
@@ -406,6 +480,10 @@ class _Page:
         self._command_added = asyncio.Event()
         self._sent: dict[str, Any] = {}
         self._reconnect_time = 0.0
+        self._pointer: PointerConnections | None = None
+        self._pointer_task: asyncio.Task[None] | None = None
+        # Movements since the last time they were logged: count, horizontal and vertical distance
+        self._moved = [0, 0, 0]
 
     @property
     def _device(self) -> lg.LGDevice | None:
@@ -528,14 +606,57 @@ class _Page:
                         text_task.cancel()
                         await asyncio.gather(text_task, return_exceptions=True)
                     text_task = None
+                    await self._stop_pointer()
                     await self._send_text_field(known=False)
                     if client is not None:
+                        self._pointer = PointerConnections(client)
+                        self._renew_pointer(POINTER_CONNECTIONS)
                         text_task = asyncio.create_task(self._follow_text_field(client))
+                moved = self._moved[0]
                 await asyncio.sleep(MONITOR_INTERVAL)
+                if moved and moved == self._moved[0]:
+                    _LOG.debug(
+                        "[%s] Pointer moved %s times, by %s,%s",
+                        self.device_id,
+                        *self._moved,
+                    )
+                    self._moved = [0, 0, 0]
         finally:
+            await self._stop_pointer()
             if text_task is not None:
                 text_task.cancel()
                 await asyncio.gather(text_task, return_exceptions=True)
+
+    def _renew_pointer(self, count: int = 1) -> None:
+        """Open new pointer connections, unless this is already going on."""
+        if self._pointer is None or (
+            self._pointer_task is not None and not self._pointer_task.done()
+        ):
+            return
+        self._pointer_task = asyncio.create_task(
+            self._open_pointer(self._pointer, count)
+        )
+
+    async def _open_pointer(self, pointer: PointerConnections, count: int) -> None:
+        """Open pointer connections, go on with those there are if it fails."""
+        try:
+            for _ in range(count):
+                client = await pointer.open()
+                _LOG.debug("[%s] New pointer connection", self.device_id)
+                if device := self._device:
+                    device.store_client_key(client.client_key)
+        except _TV_ERRORS as ex:
+            _LOG.warning("[%s] No new pointer connection: %r", self.device_id, ex)
+
+    async def _stop_pointer(self) -> None:
+        """Close the pointer connections of the page."""
+        if self._pointer_task is not None:
+            self._pointer_task.cancel()
+            await asyncio.gather(self._pointer_task, return_exceptions=True)
+            self._pointer_task = None
+        if self._pointer is not None:
+            pointer, self._pointer = self._pointer, None
+            await pointer.close()
 
     async def _follow_text_field(self, client: WebOsClient) -> None:
         """
@@ -596,10 +717,13 @@ class _Page:
             case "ping":
                 await self._send({"t": "pong"})
             case "m":
-                await self._point(
-                    lambda client, x, y: client.move(x, y),
-                    pointer_steps(message.get("dx"), message.get("dy")),
-                )
+                steps = pointer_steps(message.get("dx"), message.get("dy"))
+                await self._point(lambda client, x, y: client.move(x, y), steps)
+                self._moved[0] += len(steps)
+                self._moved[1] += sum(x for x, _ in steps)
+                self._moved[2] += sum(y for _, y in steps)
+            case "renew":
+                self._renew_pointer()
             case "s":
                 await self._point(
                     lambda client, x, y: client.scroll(x, y),
@@ -655,6 +779,8 @@ class _Page:
         if client is None:
             self._reconnect()
             return
+        if self._pointer is not None and self._pointer.main is client:
+            client = self._pointer.client
         try:
             for d_x, d_y in steps:
                 await send(client, d_x, d_y)

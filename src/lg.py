@@ -1387,13 +1387,7 @@ class LGDevice:
 
                 _LOG.debug("[%s] Connection succeeded", self._device_config.address)
                 self._tv = tv
-                if tv.client_key and tv.client_key != self._device_config.key:
-                    self._device_config.key = tv.client_key
-                    if config.devices is not None:
-                        stored = config.devices.get(self.id)
-                        if stored is not None:
-                            stored.key = tv.client_key
-                            config.devices.update(stored)
+                self.store_client_key(tv.client_key)
                 try:
                     await self._update_states(None)
                     if not self._device_config.mac_address:
@@ -1439,6 +1433,17 @@ class LGDevice:
             self._connecting = False
             self._connecting_tv = None
             _LOG.debug("[%s] Connection task ends", self._device_config.address)
+
+    def store_client_key(self, client_key: str | None) -> None:
+        """Keep the pairing key if the TV sent a new one."""
+        if not client_key or client_key == self._device_config.key:
+            return
+        self._device_config.key = client_key
+        if config.devices is not None:
+            stored = config.devices.get(self.id)
+            if stored is not None:
+                stored.key = client_key
+                config.devices.update(stored)
 
     async def reconnect(self):
         """Occurs when the TV has been turned off and on : the client has to be reset."""

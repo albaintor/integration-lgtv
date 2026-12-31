@@ -74,7 +74,14 @@ const more = (() => {
       $("playName").textContent = playing ? "Pause" : "Play";
     },
     TYPE: () => side.open("the button"),
-    SPEED: () => setMode("pointer"),
+    // again: a new pointer connection, for a TV that holds the pointer in a small area
+    SPEED: () => {
+      if (mode === "pointer") {
+        send({ t: "renew" });
+        cue("Pointer reset", "", 900);
+      }
+      setMode("pointer");
+    },
   };
   function show(g, b) {
     hide();

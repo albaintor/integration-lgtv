@@ -277,7 +277,7 @@ older firmwares do not show the entity.
 
 The page comes from [LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub (MIT license), many thanks to him.
 Its [README](https://github.com/andysub/Unfolded-LG-trackpad#features) describes the gestures and the settings.
-Here it uses the connection of this integration, so there is no additional pairing, and there is one trackpad per TV.
+Here it uses the pairing of this integration, so the TV does not ask again, and there is one trackpad per TV.
 
 To use it :
 - In the web configurator, open the integration and add the `Trackpad` entity to the configured entities
@@ -287,7 +287,8 @@ leave the bottom row free to swipe to the next page. An activity can only have o
 
 Notes :
 - The trackpad connects to the TV but does not turn it on
-- On some TVs (reported on C3, G4 and C5) the pointer can get stuck in the middle of the screen : this is a fault of the TV, which also affects the LG ThinQ app. Unplug the TV for 30 seconds
+- On some TVs (reported on G2, C3, G4 and C5) the pointer can be held in a small area of the screen : this is a fault of webOS, which also affects the LG ThinQ app.
+The trackpad opens its own pointer connections to try to avoid it. If it still happens, tap `Pointer` again to open a new one, use the `Swipe` mode (arrows), or unplug the TV for 30 seconds
 - Typing works where the TV shows its own keyboard. Apps which draw their own (Netflix, YouTube...) ignore it
 - The page is served on port `10787` and only on the remote itself. If the integration runs on another host (`UC_EXTERNAL`), the page is served on the address set in `UC_INTEGRATION_INTERFACE`,
 which must be reachable by the remote. Without this address the entity is not available
