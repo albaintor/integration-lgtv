@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "integration-lgtv"
-version = "1.17.9"
+version = "1.17.11"
 authors = [{ name = "Albaintor", email = "albaintor@github.com" }]
 license = { text = "MPL-2.0" }
 description = "Remote Two/3 integration for LG WebOS"

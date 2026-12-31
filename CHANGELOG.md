@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v1.17.11 - 2026-12-31
+
+### Fixed
+- Fall back to the Luna picture-mode command when older webOS TVs reject the direct settings key (including the LG C9 error 500), and propagate invalid selection statuses.
+- Prevent delayed Wake-on-LAN packets and superseded source retries from waking a TV after a newer power-off request.
+- Preserve the last known power state on transient query errors instead of publishing a false OFF while the WebSocket is still open; retain standby and media-state handling.
+
+## v1.17.10 - 2026-12-24
+
 ### Fixed
 - Report the TV as OFF when it is switched off while a streaming app is playing. The power state now takes precedence over the media state, which is also cleared when the app stops or the connection is lost. Previously the Remote kept the TV as "playing" and skipped the power-on command of the next activity.
 - Always publish the OFF state to the Remote after a power-off command, even when the TV goes to standby without any intermediate state update.

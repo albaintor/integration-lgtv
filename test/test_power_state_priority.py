@@ -148,6 +148,30 @@ class PowerStatePriorityTest(unittest.IsolatedAsyncioTestCase):
             [States.ON, States.PLAYING, States.PAUSED, States.PLAYING],
         )
 
+    async def test_failed_power_query_uses_active_subscription(self) -> None:
+        await self._push_media(PLAYING)
+        self.tv.request = AsyncMock(side_effect=WebOsTvCommandError("timeout"))
+        await self._push_media([])
+        self.assertEqual(self.remote_state, States.ON)
+
+    async def test_unknown_power_preserves_last_state_on_open_socket(self) -> None:
+        await self._push_media(PLAYING)
+        self.tv.tv_state.power_state = {}
+        self.power_state = "Unknown"
+        await self.device._update_states(self.tv)
+        self.assertEqual(self.remote_state, States.PLAYING)
+        self.assertEqual(self.device.state, States.PLAYING)
+
+    async def test_failed_query_uses_standby_subscription(self) -> None:
+        await self._push_media(PLAYING)
+        self.tv.request = AsyncMock(side_effect=WebOsTvCommandError("timeout"))
+        await self._push_power("Active Standby")
+        self.assertEqual(self.remote_state, States.OFF)
+
+    async def test_screen_off_without_media_is_still_on(self) -> None:
+        await self._push_power("Screen Off")
+        self.assertEqual(self.remote_state, States.ON)
+
 
 if __name__ == "__main__":
     unittest.main()

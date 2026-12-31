@@ -143,6 +143,7 @@ async def retry_call_command(
     *args: Any,
     deferred_ttl: float = BUFFER_LIFETIME,
     propagate_status: bool = False,
+    wake_epoch: int | None = None,
     **kwargs: Any,
 ) -> ucapi.StatusCodes:
     """Retry call command when failed."""
@@ -153,6 +154,8 @@ async def retry_call_command(
     await asyncio.sleep(0)
     # If the command should be bufferized (and retried later) add it to the list and returns OK
     if bufferize:
+        if wake_epoch is not None and wake_epoch != obj._wake_off_epoch:
+            return ucapi.StatusCodes.OK
         if (
             func.__name__ == "_send_power_off"
             and args
@@ -210,6 +213,7 @@ def retry(
             """Wrap all command methods."""
             # pylint: disable = W0212
             retry_attempted = False
+            wake_epoch = obj._wake_off_epoch if power_on else None
             try:
                 if obj.available:
                     result = await func(obj, *args, **kwargs)
@@ -220,6 +224,8 @@ def retry(
                 )
                 retry_attempted = True
                 if power_on:
+                    if wake_epoch != obj._wake_off_epoch:
+                        return ucapi.StatusCodes.OK
                     await obj._wake_for_command()
                 return await retry_call_command(
                     timeout,
@@ -229,6 +235,7 @@ def retry(
                     *args,
                     deferred_ttl=deferred_ttl,
                     propagate_status=propagate_status,
+                    wake_epoch=wake_epoch,
                     **kwargs,
                 )
             # New bug "Received message 8:1008 is not WSMsgType.TEXT" for some commands (power_off at least)
@@ -261,6 +268,8 @@ def retry(
                     )
                 try:
                     if power_on:
+                        if wake_epoch != obj._wake_off_epoch:
+                            return ucapi.StatusCodes.OK
                         await obj._wake_for_command()
                     return await retry_call_command(
                         timeout,
@@ -270,6 +279,7 @@ def retry(
                         *args,
                         deferred_ttl=deferred_ttl,
                         propagate_status=propagate_status,
+                        wake_epoch=wake_epoch,
                         **kwargs,
                     )
                 except Exception as wex:
@@ -372,6 +382,7 @@ class LGDevice:
         self._reconnect_retry = 0
         self._sound_output = None
         self._retry_wakeonlan = False
+        self._wake_off_epoch = 0
         self._media_state: list[dict[str, Any]] | None = None
         self._picture_mode = ""
         self._picture_modes: dict[str, str] = {}
@@ -549,15 +560,21 @@ class LGDevice:
     def _cancel_deferred_power_off(self) -> None:
         """Discard older OFF intents without disturbing other queued commands."""
         self._power_off_generation += 1
+        self._cancel_deferred_intent("_send_power_off")
+
+    def _cancel_deferred_intent(self, callback_name: str) -> None:
+        """Discard superseded commands of one kind, preserving FIFO order."""
         queue = self._deferred_commands
         retained: list[DeferredCommand] = []
         # No await: queue filtering is atomic on the driver's event loop.
         for _ in range(queue.qsize()):
             command = queue.get_nowait()
-            if getattr(command.callback, "__name__", None) == "_send_power_off":
+            if getattr(command.callback, "__name__", None) == callback_name:
                 if command.future is not None and not command.future.done():
                     command.future.cancel()
-                _LOG.debug("[%s] Cancelled superseded deferred POWER_OFF", self._name)
+                _LOG.debug(
+                    "[%s] Cancelled superseded deferred %s", self._name, callback_name
+                )
                 queue.task_done()
             else:
                 retained.append(command)
@@ -673,8 +690,6 @@ class LGDevice:
             if self.media_state:
                 self._paused = self.media_state.get(LG_PLAYSTATE, "playing") == "paused"
             await self._update_states(self._tv)
-            if not state.power_state:
-                self._attr_state = States.OFF
 
             # _LOG.debug("State changed:")
             # _LOG.debug(f"System info: {self._tv.tv_state.system_info}")
@@ -775,9 +790,7 @@ class LGDevice:
         )
         return self._cec_task
 
-    async def _refresh_cec_devices(
-        self, tv: WebOsClient, generation: int
-    ) -> None:
+    async def _refresh_cec_devices(self, tv: WebOsClient, generation: int) -> None:
         """Read EIM with a bounded timeout, and publish only current-session data."""
         try:
             async with asyncio.timeout(3):
@@ -1045,9 +1058,16 @@ class LGDevice:
         power_state: str | None = None
         try:
             power_state = (await self._tv.get_power_state()).get("state")
+        # A failed query is not evidence that the TV switched off.
         # pylint: disable = W0718
-        except Exception:
-            pass
+        except Exception as ex:
+            _LOG.debug(
+                "[%s] Power state query failed: %s", self._device_config.address, ex
+            )
+        if power_state in (None, "", "Unknown"):
+            cached_power = self._tv.tv_state.power_state
+            if cached_power:
+                power_state = cached_power.get("state")
         # pylint: disable = W0718
         if data and data.tv_state.sound_output:
             if self._sound_output != data.tv_state.sound_output:
@@ -1076,13 +1096,23 @@ class LGDevice:
                     ex,
                 )
 
-        state = States.ON if power_state == "Active" else States.OFF
-        # The TV may still report a playing app while powering off or in network
-        # standby: the media state only refines the state of a powered-on TV.
-        if self.media_state and power_state not in LG_POWER_OFF_STATES:
-            state = LG_PLAYSTATES.get(
-                self.media_state.get(LG_PLAYSTATE, "playing"), States.ON
+        # A transient SSAP failure on a live socket must not publish a false OFF.
+        # A real standby report or a closed socket still clears stale media state.
+        connection = self._tv.connection
+        if connection is None or connection.closed:
+            state = States.OFF
+        elif power_state in ("Active", "Screen Off"):
+            state = (
+                LG_PLAYSTATES.get(
+                    self.media_state.get(LG_PLAYSTATE, "playing"), States.ON
+                )
+                if self.media_state
+                else States.ON
             )
+        elif power_state is not None and power_state in LG_POWER_OFF_STATES:
+            state = States.OFF
+        else:
+            state = self.state
         if state != self.state or state != self._published_state:
             self._attr_state = state
             self._published_state = state
@@ -1314,9 +1344,7 @@ class LGDevice:
                     raise
                 except WEBOSTV_EXCEPTIONS as ex:
                     cause = (
-                        ex.__cause__
-                        if isinstance(ex, WebOsTvConnectionError)
-                        else ex
+                        ex.__cause__ if isinstance(ex, WebOsTvConnectionError) else ex
                     )
                     if isinstance(cause, (ClientConnectionResetError, ClientOSError)):
                         _LOG.warning(
@@ -1782,9 +1810,16 @@ class LGDevice:
                 socket_instance.sendto(msg, (broadcast, wol_port))
             socket_instance.close()
 
-    async def _deferred_wakeonlan(self, delay: float):
+    async def _deferred_wakeonlan(self, delay: float, off_epoch: int):
         """Best-effort delayed WakeOnLan while the Remote network comes back."""
         await asyncio.sleep(delay)
+        if off_epoch != self._wake_off_epoch:
+            _LOG.debug(
+                "[%s] Cancelled stale delayed WakeOnLan", self._device_config.address
+            )
+            return
+        if not self._retry_wakeonlan:
+            return
         try:
             self.wakeonlan()
         except OSError as ex:
@@ -1871,7 +1906,9 @@ class LGDevice:
                 )
             # Send another WakeOnLan request after a delay in case the Remote is waking up.
             self._track_task(
-                asyncio.create_task(self._deferred_wakeonlan(ERROR_OS_WAIT))
+                asyncio.create_task(
+                    self._deferred_wakeonlan(ERROR_OS_WAIT, self._wake_off_epoch)
+                )
             )
             # This method power_on seems to no longer be supported
             self._track_task(asyncio.create_task(self.check_connect()))
@@ -1887,6 +1924,8 @@ class LGDevice:
         """Send power off over an available main SSAP socket or buffer it."""
         # Do not send additional Wake-on-LAN packets after a power-off request.
         self._retry_wakeonlan = False
+        self._wake_off_epoch += 1
+        self._cancel_deferred_intent("_select_source")
         generation = self._power_off_generation
         if not self.is_connected:
             connecting_tv = self._connecting_tv
@@ -1904,7 +1943,8 @@ class LGDevice:
                         self._device_config.address,
                     )
                     await connecting_tv.command("request", ep.POWER_OFF)
-                    self._attr_state = States.OFF
+                    if generation == self._power_off_generation:
+                        self._attr_state = States.OFF
                     return ucapi.StatusCodes.OK
                 except Exception as ex:  # pylint: disable=broad-exception-caught
                     _LOG.warning(
@@ -1923,7 +1963,8 @@ class LGDevice:
             return ucapi.StatusCodes.OK
         _LOG.debug("[%s] Power off", self._device_config.address)
         await self._tv.command("request", ep.POWER_OFF)
-        self._attr_state = States.OFF
+        if generation == self._power_off_generation:
+            self._attr_state = States.OFF
         return ucapi.StatusCodes.OK
 
     @retry()
@@ -2649,7 +2690,7 @@ class LGDevice:
         result = await self.get_system_settings("picture", keys=["pictureMode"])
         return result["settings"]["pictureMode"]
 
-    @retry()
+    @retry(propagate_status=True)
     async def set_picture_mode(self, picture_mode: str) -> ucapi.StatusCodes:
         """Set picture mode."""
         mode = self._picture_modes.get(picture_mode, None)
@@ -2667,19 +2708,29 @@ class LGDevice:
                 self._picture_mode_direct_write_supported = True
             except WebOsTvResponseTypeError as ex:
                 error = str(ex).lower()
-                if "401" not in error and "insufficient permissions" not in error:
+                unsupported_key = (
+                    "picture" in error
+                    and "doesn't support the key(s)" in error
+                    and ("undefined" in error or "picturemode" in error)
+                )
+                if (
+                    "401" not in error
+                    and "insufficient permissions" not in error
+                    and not unsupported_key
+                ):
                     raise
                 # Generic registration manifests used by newer webOS versions
                 # may not receive WRITE_SETTINGS on older TVs. The alert
                 # endpoint only needs WRITE_NOTIFICATION_TOAST and can invoke
                 # the same Luna setting command when the alert is closed.
                 _LOG.debug(
-                    "[%s] Direct picture mode selection is not permitted; "
+                    "[%s] Direct picture mode selection rejected by webOS; "
                     "using Luna fallback",
                     self._device_config.address,
                 )
-                self._picture_mode_direct_write_supported = False
                 results = await self.luna_command(ep.LUNA_SET_SYSTEM_SETTINGS, params)
+                if results and results.get("returnValue") is True:
+                    self._picture_mode_direct_write_supported = False
         if results and results.get("returnValue", None) is True:
             # Keep the selector on one of its advertised display values while
             # webOS applies the raw picture-mode identifier.

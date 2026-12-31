@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
@@ -28,6 +28,7 @@ class PowerOffReconnectTest(unittest.IsolatedAsyncioTestCase):
         self.device._available = False
         self.device._attr_state = States.ON
         self.device._retry_wakeonlan = True
+        self.device._wake_off_epoch = 0
         self.device._connecting_tv = None
         self.device._reconnect_retry = 0
         self.device._deferred_commands = asyncio.Queue()
@@ -66,9 +67,7 @@ class PowerOffReconnectTest(unittest.IsolatedAsyncioTestCase):
         self.device._tv.connection = object()
 
         await self.device._drain_deferred_commands()
-        self.device._tv.command.assert_awaited_once_with(
-            "request", ep.POWER_OFF
-        )
+        self.device._tv.command.assert_awaited_once_with("request", ep.POWER_OFF)
         self.assertEqual(self.device._attr_state, States.OFF)
         self.assertTrue(command.future.done())
         self.assertEqual(command.future.result(), StatusCodes.OK)
@@ -100,9 +99,7 @@ class PowerOffReconnectTest(unittest.IsolatedAsyncioTestCase):
         reconnect_task = asyncio.create_task(asyncio.sleep(0))
 
         with (
-            patch.object(
-                LGDevice, "_ensure_connect_task", return_value=reconnect_task
-            ),
+            patch.object(LGDevice, "_ensure_connect_task", return_value=reconnect_task),
             self.assertLogs("lg", level="WARNING"),
         ):
             result = await self.device.power_off()
@@ -130,9 +127,7 @@ class PowerOffReconnectTest(unittest.IsolatedAsyncioTestCase):
         result = await self.device.power_off()
 
         self.assertEqual(result, StatusCodes.OK)
-        self.device._tv.command.assert_awaited_once_with(
-            "request", ep.POWER_OFF
-        )
+        self.device._tv.command.assert_awaited_once_with("request", ep.POWER_OFF)
         self.device._tv.get_power_state.assert_not_awaited()
         self.assertEqual(self.device._attr_state, States.OFF)
 
@@ -178,6 +173,50 @@ class PowerOffReconnectTest(unittest.IsolatedAsyncioTestCase):
             command=AsyncMock(side_effect=fail_after_on),
         )
         self.assertEqual(await self.device.power_off(), StatusCodes.OK)
+        self.assertTrue(self.device._deferred_commands.empty())
+
+    async def test_delayed_wol_is_cancelled_by_off(self) -> None:
+        self.device._available = True
+        self.device._tv.connection = object()
+        self.device.wakeonlan = Mock()
+        epoch = self.device._wake_off_epoch
+        await self.device.power_off()
+        # Even a later wake intent must not revive the old delayed packet.
+        self.device._retry_wakeonlan = True
+        await self.device._deferred_wakeonlan(0, epoch)
+        self.device.wakeonlan.assert_not_called()
+        await self.device._deferred_wakeonlan(0, self.device._wake_off_epoch)
+        self.device.wakeonlan.assert_called_once()
+
+    async def test_off_cancels_queued_source_but_not_unrelated_commands(self) -> None:
+        async def _select_source():  # match deferred callback name
+            self.fail("Superseded source command executed")
+
+        source = await self.device.defer_command(_select_source)
+        other = AsyncMock(return_value=StatusCodes.OK)
+        other_future = await self.device.defer_command(other)
+        self.device._available = True
+        self.device._tv.connection = object()
+        await self.device.power_off()
+        self.assertTrue(source.cancelled())
+        await self.device._drain_deferred_commands()
+        other.assert_awaited_once()
+        self.assertEqual(other_future.result(), StatusCodes.OK)
+
+    async def test_source_retry_does_not_wake_after_newer_off(self) -> None:
+        from lg import retry
+
+        self.device._available = True
+        self.device._tv.connection = object()
+        self.device._wake_for_command = AsyncMock()
+
+        @retry(bufferize=True, power_on=True, propagate_status=True)
+        async def source(device):
+            await device.power_off()
+            raise OSError("old source disconnected")
+
+        self.assertEqual(await source(self.device), StatusCodes.OK)
+        self.device._wake_for_command.assert_not_awaited()
         self.assertTrue(self.device._deferred_commands.empty())
 
 
