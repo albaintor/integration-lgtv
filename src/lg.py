@@ -1489,6 +1489,40 @@ class LGDevice:
         return self._available and self._tv.connection is not None
 
     @property
+    def connecting(self) -> bool:
+        """Return True during the first connection attempt, False if it is a retry."""
+        return self._connecting and self._reconnect_retry == 0
+
+    @property
+    def pointer_client(self) -> WebOsClient | None:
+        """Return the client if its pointer can be moved: the TV is on and the socket is open."""
+        if (
+            self.is_connected
+            and self._tv.input_connection is not None
+            and self._tv.tv_state.is_on
+        ):
+            return self._tv
+        return None
+
+    @property
+    def apps(self) -> dict[str, str]:
+        """Return the title of the apps by identifier, in the order of the TV."""
+        return {
+            app["id"]: app["title"]
+            for app in self._tv.tv_state.apps.values()
+            if app.get("title")
+        }
+
+    @property
+    def inputs(self) -> dict[str, str]:
+        """Return the label of the inputs by source name, HDMI-CEC sources included."""
+        return {
+            name: source.get("label") or name
+            for name, source in self._sources.items()
+            if source.get(SOURCE_IS_APP) is False
+        }
+
+    @property
     def attributes(self) -> dict[str, Any]:
         """Return the device attributes."""
         updated_data = {

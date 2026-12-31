@@ -23,6 +23,7 @@ import remote
 import selector
 import sensor
 import setup_flow
+import trackpad
 from config import LGEntity
 from const import WEBOSTV_EXCEPTIONS, filter_attributes
 
@@ -38,6 +39,7 @@ api = connection_recovery.IntegrationAPI(_LOOP)
 _configured_devices: dict[str, lg.LGDevice] = {}
 # Devices which had an active connection/reconnect when the Remote lost WiFi.
 _wifi_reconnect_devices: set[str] = set()
+_trackpad_server = trackpad.TrackpadServer(api.config_dir_path, _configured_devices.get)
 
 
 def _device_configurations() -> config.Devices:
@@ -276,6 +278,11 @@ async def on_subscribe_entities(entity_ids: list[str]) -> None:
             elif isinstance(entity, selector.LGSelect):
                 api.configured_entities.update_attributes(
                     entity_id, entity.update_attributes()
+                )
+            elif isinstance(entity, trackpad.LGTrackpad):
+                api.configured_entities.update_attributes(
+                    entity_id,
+                    {ucapi.webview.Attributes.STATE: ucapi.webview.States.ON},
                 )
             try:
                 if not device.available:
@@ -518,6 +525,8 @@ async def on_device_update(device_id: str, update: dict[str, Any] | None) -> Non
             attributes = configured_entity.update_attributes(update)
         elif isinstance(configured_entity, selector.LGSelect):
             attributes = configured_entity.update_attributes(update)
+        elif isinstance(configured_entity, trackpad.LGTrackpad):
+            continue  # the page gets the state of the TV by itself
 
         if attributes:
             api.configured_entities.update_attributes(configured_entity.id, attributes)
@@ -659,6 +668,12 @@ def _register_available_entities(
         sensor.LGSensorMuted(device_config, device),
         sensor.LGSensorSoundOutput(device_config, device),
     ]
+    if _trackpad_server.running:
+        entities.append(
+            trackpad.LGTrackpad(
+                device_config, _trackpad_server.webview_options(device_config.id)
+            )
+        )
     for entity in entities:
         if api.available_entities.contains(entity.id):
             api.available_entities.remove(entity.id)
@@ -737,6 +752,7 @@ async def main():
     logging.getLogger("sensor").setLevel(level)
     logging.getLogger("config").setLevel(level)
     logging.getLogger("setup_flow").setLevel(level)
+    logging.getLogger("trackpad").setLevel(level)
     logging.getLogger("aiowebostv").setLevel(level)
 
     devices = config.Devices(
@@ -744,6 +760,8 @@ async def main():
     )
     config.devices = devices
     update_global_settings()
+    # Before the entities are created: they need the address of the page
+    await _trackpad_server.start()
     for device_config in devices.all():
         _configure_new_device(device_config, connect=False)
 
@@ -762,6 +780,7 @@ async def main():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         _LOOP.close()
+        trackpad.load_page()  # fails if the files of the page are not in the bundle
         print(f"LG TV driver imports OK (Python {sys.version.split()[0]})")
         sys.exit(0)
     _LOOP.run_until_complete(main())

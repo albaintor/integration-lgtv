@@ -59,7 +59,7 @@ jobs:
 
       - name: Build with native ARM64 PyInstaller
         run: |
-          .venv/bin/python -m PyInstaller --clean --onedir --name driver src/driver.py
+          .venv/bin/python -m PyInstaller --clean --onedir --name driver --add-data "src/trackpad_page:trackpad_page" src/driver.py
 
       - name: Install Bullseye-compatible C/C++ runtime libraries
         run: bash scripts/install_compatible_runtime.sh dist/driver/_internal

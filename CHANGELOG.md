@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v1.19.0 - 2026-12-31
+
+### Added
+- `Trackpad` web view entity for each TV: move the pointer, click, scroll, swipe for the arrows, launch apps, select inputs and type text from the touchscreen of the Remote. Requires Remote firmware 2.14.0 or newer. The page comes from [LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub (MIT license) and uses the existing connection to the TV, without additional pairing.
+
 ## v1.18.0 - 2026-12-31
 
 ### Added

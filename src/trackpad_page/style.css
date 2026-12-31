@@ -1,0 +1,574 @@
+:root {
+  --bg: #0b0d12;
+  --pad: #12151c;
+  --line: #1f2430;
+  --text: #d8dce6;
+  --dim: #7d8598;
+  --accent: #008cff;
+  --on: #0d2a45;
+  --press: #1b2030;
+  --veil: rgba(11, 13, 18, 0.94);
+  --rgb: 0, 140, 255;
+}
+/* Themes. --rgb is the finger's trail. Amber (hold), green (drag), violet (right) and red (offline) mean the same in all of them. */
+html[data-theme="fire"] {
+  --bg: #0d0807;
+  --pad: #1b110e;
+  --line: #3f241a;
+  --text: #f8e9de;
+  --dim: #b08d7c;
+  --accent: #ff7a1f;
+  --on: #4a1f0c;
+  --press: #33190f;
+  --veil: rgba(13, 8, 7, 0.94);
+  --rgb: 255, 140, 40;
+  --art: url(themes/fire.jpg);
+  --bar: #c25a22;
+  --hint: #fff1e4;
+}
+html[data-theme="miami"] {
+  --bg: #0f0720;
+  --pad: #1f1040;
+  --line: #4b2a7d;
+  --text: #ffeafb;
+  --dim: #b79ad6;
+  --accent: #ff4fb0;
+  --on: #5a1a63;
+  --press: #38186a;
+  --veil: rgba(15, 7, 32, 0.94);
+  --rgb: 70, 230, 255;
+  --art: url(themes/miami.jpg);
+  --bar: #19b9d6;
+  --hint: #ffeafb;
+}
+html[data-theme="terminal"] {
+  --bg: #040806;
+  --pad: #07100b;
+  --line: #17452a;
+  --text: #8dffb4;
+  --dim: #45a869;
+  --accent: #43ff86;
+  --on: #0c3a20;
+  --press: #0f2c1b;
+  --veil: rgba(4, 8, 6, 0.94);
+  --rgb: 80, 255, 140;
+  --bar: #2a8a50;
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    500 15px/1.2 -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  overflow: hidden;
+  touch-action: none;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 10px;
+  gap: 8px;
+}
+#status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 13px;
+  height: 26px;
+  flex: none;
+}
+#dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #666;
+  flex: none;
+}
+#dot.ok {
+  background: #3ccf7a;
+}
+#dot.wait {
+  background: #e5a83b;
+}
+#dot.err {
+  background: #e5533b;
+}
+body.offline {
+  --accent: #e5533b;
+}
+body.offline #pad,
+body.offline #strip {
+  background-color: #1c1114;
+  border-color: rgba(229, 83, 59, 0.55);
+}
+body.offline #status {
+  color: #ff8a78;
+}
+body.offline #dot {
+  background: #e5533b;
+}
+body.offline #top button.on {
+  background: #3a1518;
+}
+#main {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  min-height: 60px;
+}
+#pad,
+#strip {
+  background: var(--pad);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  touch-action: none;
+  position: relative;
+}
+#pad {
+  flex: 1;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+#strip {
+  width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#strip::after {
+  content: "";
+  width: 4px;
+  height: 40%;
+  border-radius: 2px;
+  background: var(--bar, var(--line));
+}
+#pad.active,
+#strip.active {
+  border-color: var(--accent);
+}
+#pad.hold {
+  border-color: #e5a83b;
+}
+#fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  border-radius: 18px;
+}
+/* Hold and drag, stage by stage: amber = held, green = dragging. The label sits at the top, clear of the hand. */
+#pad.hold {
+  background-color: #211b10;
+}
+#cue {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-size: 17px;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #0b0d12;
+  background: #e5a83b;
+}
+#cue:empty {
+  display: none;
+}
+#cue.bad {
+  background: #e5533b;
+  color: #fff;
+}
+#pad.shift {
+  border-color: #e5a83b;
+}
+#hint {
+  position: absolute;
+  inset: auto 0 12px 0;
+  text-align: center;
+  color: var(--hint, var(--dim));
+  font-size: 12px;
+  pointer-events: none;
+}
+.row {
+  display: grid;
+  gap: 6px;
+  flex: none;
+}
+button {
+  background: var(--pad);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  padding: 0;
+  touch-action: manipulation;
+}
+button:active {
+  background: var(--press);
+  border-color: var(--accent);
+}
+#settings {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: var(--bg);
+  padding: 8px 14px 12px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#settings[hidden] {
+  display: none;
+}
+#settings header {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  gap: 10px;
+}
+#settings header b {
+  font-size: 19px;
+  font-weight: 600;
+  flex: 1;
+}
+#settings header button {
+  height: 38px;
+  padding: 0 14px;
+}
+#settings h2 {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.set > span {
+  flex: 1;
+  font-size: 15px;
+}
+.set button {
+  height: 36px;
+  min-width: 44px;
+  padding: 0 11px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.set button.on {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--on);
+}
+.set button.go {
+  color: var(--text);
+}
+.set .seg {
+  display: flex;
+  gap: 4px;
+}
+.set output {
+  width: 20px;
+  text-align: center;
+  font-size: 16px;
+}
+#settings p {
+  margin: 10px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+body.stripleft #strip {
+  order: -1;
+}
+body.nostrip #strip {
+  display: none;
+}
+#top {
+  grid-template-columns: repeat(3, 1fr);
+  height: 42px;
+}
+#buttons {
+  grid-template-columns: repeat(5, 1fr);
+  height: 44px;
+}
+#top button,
+#buttons button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 15px;
+  line-height: 1.1;
+  white-space: nowrap;
+  min-width: 0;
+  touch-action: none;
+}
+#top small,
+#buttons small {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--dim);
+}
+#top button.on {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--on);
+}
+#top button.on small {
+  color: inherit;
+  opacity: 0.75;
+}
+.more::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  border: 4px solid transparent;
+  border-top-color: var(--dim);
+  border-right-color: var(--dim);
+} /* more behind it */
+.held {
+  border-color: var(--accent) !important;
+  background: var(--press);
+}
+#more {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 62px;
+  gap: 7px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  background: var(--veil);
+  touch-action: none;
+}
+#more[hidden] {
+  display: none;
+}
+#more.down {
+  bottom: auto;
+  top: 0;
+  grid-template-columns: repeat(15, 1fr);
+} /* five speeds in a row, three ways to aim under them */
+#more.down button {
+  grid-column: span 3;
+}
+#more.down button.wide {
+  grid-column: span 5;
+}
+#main {
+  position: relative;
+}
+#more button {
+  font-size: 15px;
+  line-height: 1.15;
+  padding: 0 4px;
+}
+#more button.on {
+  border-color: var(--accent);
+  background: var(--on);
+  color: #fff;
+}
+#more button.hit {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+#more button.warn {
+  color: #ff8a73;
+}
+#more button.warn.hit {
+  background: #e5533b;
+  border-color: #e5533b;
+  color: #fff;
+}
+/* no line of its own for "PC ready": there is only something to say when it isn't */
+/* there is only something to say when it isn't connected */
+#status {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 84px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--veil);
+  white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+}
+body:not(.offline) #status {
+  display: none;
+}
+body.offline #hint {
+  display: none;
+}
+html[data-theme="terminal"] #more {
+  border-radius: 3px;
+}
+html[data-theme="terminal"] :is(#top, #buttons, #more) button {
+  font-size: 13px;
+}
+html[data-theme="terminal"] :is(#top, #buttons) small {
+  font-size: 9.5px;
+}
+html:is([data-theme="fire"], [data-theme="miami"]) #pad {
+  background-image: var(--art);
+  background-size: cover;
+  background-position: center bottom;
+}
+html[data-theme="miami"] #pad {
+  background-position: center 60%;
+} /* keeps the sun when the pad is short */
+html[data-theme] body.offline #pad {
+  background-image: none;
+}
+html[data-theme="fire"] body.offline :is(#pad, #strip) {
+  background-color: #19191c;
+} /* red on red-hot would be easy to miss */
+html:is([data-theme="fire"], [data-theme="miami"]) #pad.hold {
+  box-shadow: inset 0 0 0 999px rgba(48, 37, 14, 0.72);
+}
+html[data-theme="terminal"],
+html[data-theme="terminal"] body {
+  font-family: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", monospace;
+}
+html[data-theme="terminal"] :is(button, #pad, #strip, #fx, #cue) {
+  border-radius: 3px;
+}
+html[data-theme="terminal"] #pad {
+  background-image: repeating-linear-gradient(rgba(67, 255, 134, 0.05) 0 2px, transparent 2px 5px);
+  background-size: auto;
+}
+html[data-theme="terminal"] .set > span {
+  font-size: 14px;
+}
+html[data-theme="terminal"] .set button {
+  font-size: 12.5px;
+  padding: 0 9px;
+}
+html[data-theme="terminal"] #hint {
+  font-size: 10.5px;
+}
+/* The sideways keyboard: laid out as 800 x 480 and turned, for a remote held on its side. Placed by the script. */
+#side {
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  background: var(--bg);
+  box-shadow: 0 0 0 1000px var(--bg);
+  transform-origin: 0 0;
+  touch-action: none;
+  overflow: hidden;
+}
+#side[hidden] {
+  display: none;
+}
+#side div {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--pad);
+  font-size: 25px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+#side .s {
+  font-size: 16px;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+}
+#side .on {
+  background: var(--on);
+  border-color: var(--accent);
+  color: var(--text);
+}
+#side .lock {
+  background: var(--accent);
+  color: var(--bg);
+}
+#side .hit {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+#side .txt {
+  justify-content: flex-end;
+  font-size: 22px;
+  white-space: pre;
+  padding: 0 12px;
+}
+#side .txt.empty {
+  justify-content: flex-start;
+  color: var(--dim);
+  font-size: 16px;
+}
+#side .txt.off {
+  color: #ff8a73;
+  border-color: #e5533b;
+}
+html[data-theme="terminal"] #side div {
+  border-radius: 2px;
+}
+#side.slim div {
+  font-size: 23px;
+}
+#side.slim .s {
+  font-size: 14px;
+}
+@keyframes invite {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(var(--rgb), 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(var(--rgb), 0.28);
+  }
+}
+/* the TV has a text field */
+body.text #typeBtn {
+  border-color: var(--accent);
+  color: #fff;
+  animation: invite 1.6s ease-in-out 4;
+}
+#more .empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  text-align: center;
+  color: var(--dim);
+}

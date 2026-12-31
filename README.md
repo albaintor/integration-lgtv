@@ -3,7 +3,7 @@
 Using [AioWebOSTV](https://github.com/home-assistant-libs/aiowebostv)
 and [uc-integration-api](https://github.com/aitatoi/integration-python-library)
 
-The driver discovers LG TVs on the network. A media player, a remote entity and several sensors entities are exposed to the core.
+The driver discovers LG TVs on the network. A media player, a remote entity, several sensors entities and a trackpad (web view) are exposed to the core.
 
 **Supported attributes:**
 - State (on, off, playing, paused, unknown)
@@ -143,7 +143,7 @@ Simple commands are additional commands that are available on both `Media Player
 | TURN_SCREEN_OFF4 | Turn screen Off WebOS <=4          |
 
 `CLICK`, `SCROLL_UP` and `SCROLL_DOWN` act where the pointer of the TV (the arrow of the Magic Remote) currently is :
-this integration does not move it. To move the pointer from the screen of the remote, see [LG TV Trackpad](#lg-tv-trackpad).
+these commands do not move it. To move the pointer from the screen of the remote, see [Trackpad](#trackpad).
 
 ### Remote entity commands
 
@@ -269,11 +269,28 @@ The following commands depend on your TV model
 - luna picture {'pictureMode' : 'dolbyHdrCinema'}
 
 
-### LG TV Trackpad
+### Trackpad
 
-[LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub is a separate integration which turns the touchscreen
-of the Remote 3 into a trackpad for the pointer of the TV : move, click, scroll and type text. It requires a firmware with web views (2.14 or newer).
-<br>It can be installed next to this integration : the TV will ask to allow the connection once for each of them.
+The `Trackpad` entity is a web view which turns the touchscreen of the remote into a trackpad for the pointer of the TV (the arrow of the Magic Remote) :
+move, click, scroll, swipe for the arrows, launch apps, select inputs and type text. It requires a remote firmware with web views (2.14 or newer) :
+older firmwares do not show the entity.
+
+The page comes from [LG TV Trackpad](https://github.com/andysub/Unfolded-LG-trackpad) by @andysub (MIT license), many thanks to him.
+Its [README](https://github.com/andysub/Unfolded-LG-trackpad#features) describes the gestures and the settings.
+Here it uses the connection of this integration, so there is no additional pairing, and there is one trackpad per TV.
+
+To use it :
+- In the web configurator, open the integration and add the `Trackpad` entity to the configured entities
+- Add this entity to your activity, then add a `Web view` widget to a page of the activity (`Interactive` enabled). A good size is 4 wide and 11 high on a grid of 4 x 12 :
+leave the bottom row free to swipe to the next page. An activity can only have one web view widget
+- Or add the entity to a profile page : it opens in full screen. The D-pad then sends the arrows to the TV, and sliding while holding `CHANNEL +/-` scrolls
+
+Notes :
+- The trackpad connects to the TV but does not turn it on
+- On some TVs (reported on C3, G4 and C5) the pointer can get stuck in the middle of the screen : this is a fault of the TV, which also affects the LG ThinQ app. Unplug the TV for 30 seconds
+- Typing works where the TV shows its own keyboard. Apps which draw their own (Netflix, YouTube...) ignore it
+- The page is served on port `10787` and only on the remote itself. If the integration runs on another host (`UC_EXTERNAL`), the page is served on the address set in `UC_INTEGRATION_INTERFACE`,
+which must be reachable by the remote. Without this address the entity is not available
 
 ### Troubleshooting
 
@@ -348,7 +365,7 @@ To reproduce on a Linux ARM64 host with uv and binutils installed:
 uv python install 3.14
 uv venv --managed-python --python 3.14 .venv
 uv pip install --python .venv/bin/python -r requirements.txt -r build-requirements.txt
-.venv/bin/python -m PyInstaller --clean --onedir --name driver src/driver.py
+.venv/bin/python -m PyInstaller --clean --onedir --name driver --add-data "src/trackpad_page:trackpad_page" src/driver.py
 bash scripts/install_compatible_runtime.sh dist/driver/_internal
 .venv/bin/python scripts/check_linux_bundle.py dist/driver --max-glibc 2.31
 dist/driver/driver --self-test

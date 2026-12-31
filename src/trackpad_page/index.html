@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="classic">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TV Trackpad</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span></div>
+  <div id="top" class="row">
+    <button tabindex="-1" class="more" data-m="pointer"><span>Pointer</span><small id="speedNow">Speed 3</small></button>
+    <button tabindex="-1" data-m="swipe"><span>Swipe</span><small>Arrows</small></button>
+    <button tabindex="-1" data-m="circle"><span>Circle</span><small>Scroll</small></button>
+  </div>
+  <div id="main">
+    <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><div id="hint"></div></div>
+    <div id="strip" title="Scroll"></div>
+    <div id="more" hidden></div>
+  </div>
+  <div id="buttons" class="row">
+    <button tabindex="-1" class="more" data-g="KEYS"><span>Back</span><small>Keys</small></button>
+    <button tabindex="-1" class="more" data-g="APPS"><span>Home</span><small>Apps</small></button>
+    <button tabindex="-1" class="more" data-g="INPUTS"><span>Menu</span><small>Inputs</small></button>
+    <button tabindex="-1" class="more" data-g="MEDIA"><span id="playName">Pause</span><small>Media</small></button>
+    <button tabindex="-1" class="more" data-g="TYPE" id="typeBtn"><span>Type</span><small>More</small></button>
+  </div>
+</div>
+<div id="side" hidden></div>
+<div id="settings" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
